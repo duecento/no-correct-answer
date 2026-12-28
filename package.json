@@ -4,7 +4,9 @@
   "private": true,
   "description": "NCA - No Correct Answers. An AI-run quiz where rarity wins the medal.",
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": {
+    "node": ">=22.9"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "demo": "node scripts/demo.js",

@@ -224,8 +224,8 @@ async function start() {
   show(h('h2', {}, 'Writing your eight questions…'), h('p', { class: 'soft' }, 'The AI makes a fresh puzzle every time, so this takes a few seconds.'));
   say('Writing your puzzle');
   try {
-    const { id, questions } = await api('/api/games', {});
-    game = { id, questions, index: 0, results: [] };
+    const { token, questions } = await api('/api/games', {});
+    game = { token, questions, index: 0, results: [] };
     ask();
   } catch (err) {
     home(err.message);
@@ -303,7 +303,7 @@ async function submit(answer, left) {
 
   let result;
   try {
-    result = await api(`/api/games/${game.id}/answers/${index}`, { answer, final: left <= 0 });
+    result = await api('/api/answers', { token: game.token, index, answer, final: left <= 0, ruling: game.ruling });
   } catch (err) {
     const retry = h('button', { class: 'button', onclick: () => submit(answer, left) }, 'Try again');
     show(
@@ -316,6 +316,7 @@ async function submit(answer, left) {
     retry.focus();
     return;
   }
+  game.ruling = result.ruling;
   if (result.retry) return ask({ left, answer, label: result.label });
   if (result.medal) await drop(result);
   else buildBoard();
@@ -379,13 +380,13 @@ function results() {
 
 home();
 document.fonts?.ready.then(() => dispatchEvent(new Event('resize')));
-api('/api/status').then(({ ready, demo }) => {
+api('/api/status').then(({ ready, demo, missing }) => {
   $('demo').hidden = !demo;
   if (!ready && !game) {
     show(
       h('h1', {}, 'No Correct Answers'),
-      h('p', { class: 'lede' }, 'The game needs a Gemini API key before it can write questions.'),
-      h('p', { class: 'soft' }, 'Copy .env.example to .env, paste in your key, and restart the server.'),
+      h('p', { class: 'lede' }, `The game isn’t set up yet. It still needs ${missing.join(', ')}.`),
+      h('p', { class: 'soft' }, 'The README explains where each one goes.'),
     );
   }
 }).catch(() => {});

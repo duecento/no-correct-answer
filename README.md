@@ -21,7 +21,7 @@ A pie chart then shows how many people gave each answer, with percentages.
 - **Answers have to make sense.** "Ostrich" for "What can you bring to school?" is turned down, and you can try again in the time you have left. The clock pauses while an answer is judged.
 - **Specific answers count under broader ones.** If "Money" is a listed answer, "coins" counts as "Money".
 - **Running out of time:** whatever you've typed is submitted. If it doesn't fit the question, it appears in the pie chart but wins no medal.
-- **Questions don't come back.** The server remembers every question it has asked and rejects repeats and close rewordings.
+- **Questions don't come back.** The server remembers what each IP address has been asked and rejects repeats and close rewordings. Different IP addresses can get the same questions.
 
 ## Run it
 
@@ -47,23 +47,43 @@ These go in `.env`:
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | The Gemini model to use. |
 | `PORT` | `3000` | The port the game runs on. |
 | `HOST` | `127.0.0.1` | The address it listens on. By default, only your own computer can reach it. |
+| `NCA_SECRET` | the Gemini key | Encrypts games in progress and scrambles IP addresses. Required on Vercel. |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | none | Store question history in Supabase instead of on disk. Required on Vercel. |
 
-Asked questions are saved in `data/asked.json`. To allow old questions again, stop the game and delete that file.
+On your own computer, asked questions are saved in `data/local/asked.json`. Anyone else who connects gets their own folder in `data`. To allow old questions again, stop the game and delete that file.
 
-## Before putting it online
+## Deploy to Vercel
 
-The game has no accounts and no limit on how often people can play, and every puzzle and nearly every answer uses your Gemini key. Add rate limiting first. Games in progress are kept in memory, so restarting the server ends them.
+The files in `api` run as Vercel functions, so the keys and the hidden survey answers never reach the browser in readable form. Vercel functions can't keep files, so question history goes in a Supabase table called `nca_history`, with one row per IP address.
 
-Gemini's free tier also limits requests per minute. If you hit the limit, the game stops the clock and offers a "Try again" button.
+1. Run [`supabase/0001_nca_history.sql`](supabase/0001_nca_history.sql) once in your Supabase project's SQL editor. It adds one table and touches nothing else, so it can share a project with another app.
+2. Import this repository in Vercel. The settings are already in `vercel.json`.
+3. Add these environment variables to the Vercel project, then deploy:
+   - `GEMINI_API_KEY`
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY` (a secret key: never give it a name starting with `NEXT_PUBLIC_`)
+   - `NCA_SECRET`: any long random text. Changing it later makes every player look new.
+
+If something is missing, the game's start screen says what.
+
+### Good to know
+
+- **IP addresses aren't stored.** Each one is turned into a scrambled ID first. People on the same network share a history, and someone whose address changes starts a new one.
+- **There's a brake on use:** 12 puzzles per 10 minutes and 150 answers per 5 minutes for each IP address. Each running function keeps its own count, so it isn't a hard limit. For that, add a rate limit rule in Vercel's Firewall.
+- **Gemini's free tier limits requests per minute across all players.** If the limit is hit, the game stops the clock and offers a "Try again" button.
 
 ## Where things are
 
 | File | What it does |
 |---|---|
-| `server.js` | Web server and API |
-| `game.js` | Puzzles, judging, and the instructions given to Gemini |
-| `gemini.js` | Calls to the Gemini API |
-| `history.js` | Remembers asked questions and blocks repeats |
+| `api/` | The API: starting a puzzle, judging an answer, setup status |
+| `lib/game.js` | Puzzles, judging, and the instructions given to Gemini |
+| `lib/gemini.js` | Calls to the Gemini API |
+| `lib/history.js` | Blocks questions a player has already had |
+| `lib/storage.js` | Saves history in Supabase or on disk |
+| `lib/player.js` | Turns an IP address into a player ID |
+| `lib/seal.js` | Encrypts the game data the browser carries |
+| `server.js` | Runs the game on your own computer |
 | `public/tiers.js` | Medal cut-offs |
 | `public/app.js`, `public/style.css` | The game screen |
 | `scripts/demo.js` | The demo's questions and stand-in for Gemini |
